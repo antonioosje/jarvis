@@ -76,11 +76,12 @@ function avanza(p) {
     if (suena) { habla += .08; callado = 0; } else callado += .08;
     if (callado >= .72 || t - t0 > 20) {
       // solo ha dicho «Jarvis»: hay que preguntarle qué quiere
-      const algo = habla >= 9 ? habla - 9 >= .24 : habla >= 1.15;
+      const algo = habla >= 9 ? habla - 9 >= .4 : habla >= 1.15;
       const n = guardado.reduce((s, x) => s + x.length, 0), pcm = new Int16Array(n); let k = 0;
       for (const x of guardado) for (const y of x) pcm[k++] = Math.max(-1, Math.min(1, y)) * 32767;
+      const eraEspera = habla >= 9;
       modo = 'dormido'; habla = 0; guardado = [];
-      if (algo) postMessage({ tipo: 'frase', pcm: pcm.buffer }, [pcm.buffer]); else postMessage({ tipo: 'solo' });
+      if (algo) postMessage({ tipo: 'frase', pcm: pcm.buffer }, [pcm.buffer]); else postMessage({ tipo: eraEspera ? 'nada' : 'solo' });
     }
   }
 }

@@ -17,6 +17,7 @@ Necesita HTTPS (o `localhost`). Para probarla: `python3 -m http.server 8000`.
 - [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) 1.31.1, MIT (`ort*`)
 - [openWakeWord](https://github.com/dscripka/openWakeWord) v0.5.1: `melspectrogram.onnx` y `embedding_model.onnx`. El autor publica sus modelos con licencia CC BY-NC-SA 4.0 (sin uso comercial); el de embeddings deriva de speech_embedding de Google, Apache 2.0
 - [Silero VAD](https://github.com/snakers4/silero-vad), MIT (`silero_vad.onnx`)
+- El tiempo lo da [Open-Meteo](https://open-meteo.com), CC BY 4.0
 - `voz/davefx.onnx`: voz es_ES-davefx-medium de [Piper](https://github.com/rhasspy/piper), entrenada con datos CC0, con los pesos guardados en 16 bits
 - `oido/jarvis.json`: detector propio, entrenado con voces sintéticas de Kokoro y habla real de FLEURS (Google, CC BY 4.0)
 - Tipografías Rajdhani (`fonts/LICENSE`) y Orbitron (`fonts/LICENSE-orbitron`), OFL

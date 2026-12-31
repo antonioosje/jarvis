@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#00030a">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://generativelanguage.googleapis.com; img-src 'self' data: blob:; media-src 'self' blob:; frame-src https://www.google.com https://*.wikipedia.org; style-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://generativelanguage.googleapis.com https://api.open-meteo.com https://geocoding-api.open-meteo.com; img-src 'self' data: blob:; media-src 'self' blob:; frame-src https://www.google.com https://*.wikipedia.org; style-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Jarvis">
@@ -81,8 +81,8 @@
     <label class="check"><input id="auto" type="checkbox"> Escuchar nada más abrir la app</label>
     <label class="check"><input id="follow" type="checkbox"> Seguir escuchando unos segundos tras responder</label>
     <label class="check"><input id="search" type="checkbox"> Buscar en Google cuando haga falta</label>
-    <label for="modo">Cerebro</label>
-    <select id="modo"><option value="potente">El más potente primero</option><option value="rapido">El más rápido y con más cupo</option></select>
+    <label for="mente">Cerebro</label>
+    <select id="mente"><option value="auto">Rápido, y el potente para lo difícil</option><option value="rapido">Siempre rápido</option><option value="potente">Siempre el más potente (lento y con poco cupo)</option></select>
     <label for="habla">Voz</label>
     <select id="habla"></select>
     <label for="name">Cómo te llama</label>

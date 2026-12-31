@@ -4,7 +4,7 @@ const Cerebro = (() => {
   const API = 'https://generativelanguage.googleapis.com/v1beta/models/';
   const FIJOS = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-helium', 'gemini-4-hydrogen'];
   const DIARIO = 30 * 60000; // aunque digan que es el cupo del día, se vuelve a probar a la media hora: un rechazo no gasta
-  let hist = [], abort = null, pausa = {}, uso = { dia: '', n: 0 }, lista = null;
+  let hist = [], abort = null, pausa = {}, uso = { dia: '', n: 0 }, lista = null; const sinBuscar = {};
   try {
     localStorage.removeItem('jarvis-pausa'); // versión anterior: daba por agotado hasta mañana cualquier rechazo
     pausa = JSON.parse(localStorage.getItem('jarvis-modelos') || '{}'); uso = JSON.parse(localStorage.getItem('jarvis-uso') || 'null') || uso;
@@ -39,36 +39,51 @@ const Cerebro = (() => {
       return { que: minuto ? 'demasiadas seguidas' : 'límite de Google', ms: Math.min(120, Math.max(5, seg || 30)) * 1000, msg };
     }
     if (estado === 404 || estado === 403) return { que: 'no disponible en tu cuenta', ms: DIARIO, msg };
-    if (estado >= 500) return { que: 'Google saturado', ms: 10000, msg };
+    if (estado >= 500) return { que: 'Google saturado', ms: 4000, msg };
     return { que: 'petición rechazada', ms: 0, msg };
   }
-  async function pide(clave, cuerpo, metodo, signal, potente) {
+  // un intento con tiempo máximo hasta que empieza a contestar
+  async function intento(clave, m, metodo, cuerpo, signal, ms) {
+    const c = new AbortController(), corta = () => c.abort(); let tarde = false;
+    if (signal?.aborted) throw new DOMException('', 'AbortError');
+    signal?.addEventListener('abort', corta);
+    const reloj = setTimeout(() => { tarde = true; corta(); }, ms);
+    try {
+      const r = await fetch(API + m + ':' + metodo, { method: 'POST', signal: c.signal, headers: { 'Content-Type': 'application/json', 'x-goog-api-key': clave }, body: JSON.stringify(cuerpo) });
+      return r.ok ? { r } : { w: motivo(r.status, await r.text()), estado: r.status };
+    } catch (e) {
+      if (signal?.aborted) throw new DOMException('', 'AbortError');
+      if (tarde) return { w: { que: 'tarda demasiado', ms: 60000, msg: '' }, estado: 0 };
+      throw new Fallo('red', 'No hay conexión con Google.');
+    } finally { clearTimeout(reloj); } // el oyente se queda: calla() también corta la respuesta a medias
+  }
+  const sirve = () => { if (uso.dia !== dia()) uso = { dia: dia(), n: 0 }; uso.n++; };
+  async function pide(clave, cuerpo, metodo, signal, potente, ms) {
     let M = await modelos(clave), ultimo = null;
     if (potente) M = [...M.filter(m => !/lite/.test(m)), ...M.filter(m => /lite/.test(m))];
-    for (const m of M) {
-      if (pausa[m]?.hasta > Date.now()) continue;
-      const c = { ...cuerpo, generationConfig: { thinkingConfig: { thinkingLevel: nivel(m) } } };
-      let r;
-      try {
-        r = await fetch(API + m + ':' + metodo, { method: 'POST', signal, headers: { 'Content-Type': 'application/json', 'x-goog-api-key': clave }, body: JSON.stringify(c) });
-      } catch (e) { if (e.name === 'AbortError') throw e; throw new Fallo('red', 'No hay conexión con Google.'); }
-      if (r.ok) {
-        if (uso.dia !== dia()) uso = { dia: dia(), n: 0 };
-        uso.n++; pausa[m] = { que: 'funciona', hasta: 0, msg: '' }; guarda();
-        return r;
+    const bloqueados = () => M.map(m => pausa[m]).filter(p => p?.hasta > Date.now());
+    for (let ronda = 0; ronda < 2; ronda++) {
+      for (const m of M) {
+        if (pausa[m]?.hasta > Date.now()) continue;
+        const { r, w, estado } = await intento(clave, m, metodo, { ...cuerpo, generationConfig: { thinkingConfig: { thinkingLevel: nivel(m) } } }, signal, ms || (/lite/.test(m) ? 7000 : 12000));
+        if (r) { sirve(); pausa[m] = { que: 'funciona', hasta: 0, msg: '' }; guarda(); return r; }
+        if (estado === 401 || estado && estado < 429 && /api.?key/i.test(w.msg)) throw new Fallo('clave', 'Google no acepta la clave. Revísala en Ajustes.');
+        pausa[m] = { que: w.que, hasta: Date.now() + w.ms, msg: (estado || '') + ' ' + w.msg.slice(0, 300) }; guarda();
+        ultimo = w;
       }
-      const w = motivo(r.status, await r.text());
-      if (r.status === 401 || r.status < 429 && /api.?key/i.test(w.msg)) throw new Fallo('clave', 'Google no acepta la clave. Revísala en Ajustes.');
-      pausa[m] = { que: w.que, hasta: Date.now() + w.ms, msg: r.status + ' ' + w.msg.slice(0, 300) }; guarda();
-      ultimo = w;
+      const b = bloqueados();
+      if (b.length < M.length) throw new Fallo('otro', ultimo?.msg || 'Google no responde.');
+      const falta = Math.min(...b.map(p => p.hasta)) - Date.now();
+      if (ronda || falta > 6000) break;
+      await new Promise(r => setTimeout(r, falta + 100)); // pausa corta: se espera solo, sin hacer repetir la pregunta
+      if (signal?.aborted) throw new DOMException('', 'AbortError');
     }
-    const vivos = M.map(m => pausa[m]).filter(p => p?.hasta > Date.now());
-    if (vivos.length < M.length) throw new Fallo('otro', ultimo?.msg || 'Google no responde.');
-    const seg = Math.ceil((Math.min(...vivos.map(p => p.hasta)) - Date.now()) / 1000);
-    if (seg <= 120) throw new Fallo('cupo', `Google me pide una pausa. Pruebe otra vez en ${seg} segundos.`);
-    if (vivos.some(p => /^cupo/.test(p.que))) throw new Fallo('cupo', 'Google dice que se ha acabado el cupo gratuito de hoy. Tiene el detalle en Ajustes.');
+    const v = bloqueados(), seg = Math.max(1, Math.ceil((Math.min(...v.map(p => p.hasta)) - Date.now()) / 1000));
+    if (seg <= 120) throw new Fallo('cupo', v.some(p => /seguidas|límite/.test(p.que)) ? `Demasiadas preguntas seguidas para el plan gratuito de Google. Pruebe en ${seg} segundos.` : `Google está saturado. Pruebe en ${seg} segundos.`);
+    if (v.some(p => /^cupo/.test(p.que))) throw new Fallo('cupo', 'Google dice que se ha acabado el cupo gratuito de hoy. Tiene el detalle en Ajustes.');
     throw new Fallo('cupo', 'Google no me deja usar ningún modelo con esta cuenta. Tiene el detalle en Ajustes.');
   }
+  const texto = async r => ((await r.json()).candidates?.[0]?.content?.parts || []).filter(p => p.text && !p.thought).map(p => p.text).join('');
   async function* trozos(r) {
     const rd = r.body.getReader(), dec = new TextDecoder(); let b = '';
     for (;;) {
@@ -146,10 +161,24 @@ const Cerebro = (() => {
         return [400, 401, 403].includes(r.status) ? 'mala' : 'ok';
       } catch { return 'red'; }
     },
+    // En el nivel gratuito Google solo deja buscar con los modelos 2.5. Un rechazo aquí no afecta a la conversación.
     async busca(clave, q) {
-      const r = await pide(clave, { contents: [{ role: 'user', parts: [{ text: 'Busca en internet y responde en español, breve y con datos concretos: ' + q }] }], tools: [{ googleSearch: {} }] }, 'generateContent');
-      const d = await r.json();
-      return (d.candidates?.[0]?.content?.parts || []).filter(p => p.text && !p.thought).map(p => p.text).join('');
+      for (const m of ['gemini-2.5-flash-lite', 'gemini-2.5-flash']) {
+        if (sinBuscar[m] > Date.now()) continue;
+        const { r, w } = await intento(clave, m, 'generateContent', { contents: [{ role: 'user', parts: [{ text: 'Busca en internet y responde en español, breve y con datos concretos: ' + q }] }], tools: [{ googleSearch: {} }] }, abort?.signal, 12000);
+        if (r) { const t = await texto(r); if (t) return t; } else sinBuscar[m] = Date.now() + Math.max(w.ms, 60000);
+      }
+      return '';
+    },
+    // pregunta difícil: la contesta el modelo más potente que quede; si no hay ninguno, devuelve ''
+    async experto(clave, q) {
+      const M = (await modelos(clave)).filter(m => !/lite/.test(m) && !(pausa[m]?.hasta > Date.now())).slice(0, 2);
+      for (const m of M) {
+        const { r, w } = await intento(clave, m, 'generateContent', { contents: [{ role: 'user', parts: [{ text: 'Resuelve con rigor y responde en español, claro y sin adornos, en menos de 120 palabras: ' + q }] }], generationConfig: { thinkingConfig: { thinkingLevel: 'low' } } }, abort?.signal, 20000);
+        if (r) { sirve(); pausa[m] = { que: 'funciona', hasta: 0, msg: '' }; guarda(); return texto(r); }
+        pausa[m] = { que: w.que, hasta: Date.now() + w.ms, msg: w.msg.slice(0, 300) }; guarda();
+      }
+      return '';
     }
   };
 })();
