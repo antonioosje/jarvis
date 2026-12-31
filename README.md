@@ -4,6 +4,7 @@ App web instalable: hablas con ella, ve por la cámara, toma notas, guarda recor
 
 - `app.js`: conversación, cámara y funciones de Jarvis
 - `datos.js`: notas, recordatorios y calendario
+- `videos.js`: vídeos grabados (se quedan en el móvil)
 - `hud.js`: holograma
 
 Los recordatorios solo suenan con la app abierta; para avisos con la app cerrada, pásalos al calendario con el botón que aparece al crearlos.
