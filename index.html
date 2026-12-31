@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#01060c">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' wss://generativelanguage.googleapis.com; img-src 'self' data: blob:; media-src 'self' blob:; frame-src https://www.google.com https://*.wikipedia.org; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://generativelanguage.googleapis.com; img-src 'self' data: blob:; media-src 'self' blob:; frame-src https://www.google.com https://*.wikipedia.org; style-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Jarvis">
@@ -62,28 +62,23 @@
     <input id="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false">
     <p>Créala gratis en <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>. Se guarda solo en este móvil y solo se envía a Google.</p>
     <label class="check"><input id="auto" type="checkbox"> Escuchar nada más abrir la app</label>
-    <label class="check"><input id="wake" type="checkbox"> Contestar solo si digo «Jarvis»</label>
+    <label class="check"><input id="follow" type="checkbox"> Seguir escuchando unos segundos tras responder</label>
     <label class="check"><input id="search" type="checkbox"> Buscar en Google cuando haga falta</label>
-    <label for="voice">Voz</label>
-    <select id="voice">
-      <option>Charon</option><option>Fenrir</option><option>Puck</option><option>Kore</option><option>Aoede</option><option>Fola</option>
-    </select>
+    <label for="voz">Voz</label>
+    <select id="voz"></select>
     <label for="name">Cómo te llama</label>
     <input id="name" autocomplete="off" placeholder="señor, jefa, tu nombre…">
     <label for="about">Lo que debe saber de ti</label>
     <textarea id="about" rows="4" placeholder="Tu trabajo, tus gustos, cómo quieres que te responda…"></textarea>
-    <label for="model">Modelo</label>
-    <select id="model">
-      <option value="gemini-4-live">Gemini 4 Live (nivel gratuito)</option>
-      <option value="gemini-live-1">Gemini Live 1 (de pago)</option>
-    </select>
-    <p>Mientras Jarvis está despierto, todo lo que oye el micrófono y lo que ve la cámara se envía a Google, aunque no le hables a él. Con «Dormir» se corta.</p>
+    <p id="uso"></p>
+    <p>Jarvis detecta su nombre dentro del móvil. Al oírlo, envía a Google esa frase (y hasta 3 segundos anteriores) y, si la cámara está abierta, una foto. El resto no sale del teléfono.</p>
     <div class="row"><button type="button" id="closeSettings">Cancelar</button><button id="save" value="save" class="main">Guardar</button></div>
   </form>
 </dialog>
 <script src="datos.js"></script>
 <script src="videos.js"></script>
 <script src="hud.js"></script>
+<script src="cerebro.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
