@@ -1,7 +1,7 @@
 'use strict';
 const $ = id => document.getElementById(id);
-const DEFAULTS = { key: '', voz: '', name: '', about: '', modo: 'potente', search: true, auto: true, follow: true };
-const CHECKS = ['search', 'auto', 'follow'], TEXTS = ['key', 'modo', 'voz', 'name', 'about'];
+const DEFAULTS = { key: '', habla: '', name: '', about: '', modo: 'potente', search: true, auto: true, follow: true };
+const CHECKS = ['search', 'auto', 'follow'], TEXTS = ['key', 'modo', 'habla', 'name', 'about'];
 let cfg = { ...DEFAULTS };
 try { cfg = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('jarvis') || '{}') }; } catch {}
 
@@ -43,9 +43,59 @@ function refresh() {
     : fase !== 'cargando' && ctx?.state !== 'running' ? 'Toca una vez para activarme' : FASES[fase];
 }
 
-/* ---------- voz: la pone el propio móvil, sin gastar cupo ---------- */
+/* ---------- voz: se fabrica dentro del móvil, sin gastar cupo ---------- */
+const Propia = (() => { // voz de Jarvis; si falla o aún no está, habla la del teléfono
+  let w, estado = 'no', num = 0, sig = 0, fuentes = new Set(), espera = new Map(), cad = null, avisa = [];
+  const lista = () => estado === 'lista';
+  const fin = e => { estado = e; avisa.splice(0).forEach(f => f()); };
+  function rompe(msg) { console.warn('Voz propia:', msg); w?.terminate(); w = null; fin('rota'); const p = [...espera.values()]; espera.clear(); p.forEach(x => x.falla()); }
+  function carga() {
+    if (estado !== 'no') return;
+    estado = 'cargando';
+    // si el móvil se queda sin memoria al cargarla, la página se cierra: a la segunda no se insiste
+    let n = 0; try { n = +localStorage.getItem('jarvis-voz-intento') || 0; localStorage.setItem('jarvis-voz-intento', n + 1); } catch {}
+    if (n >= 2) return fin('rota');
+    w = new Worker('voz/voz-worker.js');
+    w.onerror = e => rompe(e.message);
+    w.onmessage = ({ data: m }) => {
+      if (m.tipo === 'rota') return rompe(m.msg);
+      if (m.tipo === 'lista') { try { localStorage.removeItem('jarvis-voz-intento'); } catch {} return fin('lista'); }
+      const p = espera.get(m.id); if (!p) return;
+      espera.delete(m.id);
+      if (m.error) p.falla(); else suena(new Float32Array(m.pcm), p.acaba);
+    };
+    w.postMessage({ tipo: 'carga' });
+  }
+  function cadena() { // más cuerpo en los graves, claridad y un eco de sala muy leve
+    if (cad?.ctx === ctx) return cad;
+    const f = (type, frequency, gain, Q = .7) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = frequency; b.gain.value = gain; b.Q.value = Q; return b; };
+    const comp = ctx.createDynamicsCompressor(), eco = ctx.createConvolver(), mojado = ctx.createGain(), tope = ctx.createGain(), medidor = ctx.createAnalyser();
+    comp.threshold.value = -20; comp.ratio.value = 3;
+    const n = Math.round(ctx.sampleRate * .28), ir = ctx.createBuffer(2, n, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < n; i++) d[i] = i < ctx.sampleRate * .009 ? 0 : (Math.random() * 2 - 1) * Math.exp(-i / n * 7); }
+    eco.buffer = ir; mojado.gain.value = .13; tope.gain.value = .8; medidor.fftSize = 256;
+    const [e, ...r] = [f('highpass', 60, 0), f('lowshelf', 170, 3.5), f('peaking', 2800, 2.5, .9), f('highshelf', 7500, -3), comp];
+    const s = r.reduce((x, y) => x.connect(y), e);
+    s.connect(tope).connect(medidor); tope.connect(eco).connect(mojado).connect(medidor); medidor.connect(ctx.destination);
+    return cad = { ctx, e, medidor };
+  }
+  function suena(pcm, acaba) {
+    if (!pcm.length || !ctx || ctx.state === 'closed') return acaba();
+    const b = ctx.createBuffer(1, pcm.length, 22050), s = ctx.createBufferSource(); b.copyToChannel(pcm, 0);
+    s.buffer = b; s.playbackRate.value = .93; // un poco más grave que la original
+    s.connect(cadena().e); fuentes.add(s);
+    sig = Math.max(ctx.currentTime + .02, sig); s.start(sig); sig += b.duration / .93 + .1;
+    s.onended = () => { if (fuentes.delete(s)) acaba(); };
+  }
+  return {
+    carga, get lista() { return lista(); }, get medidor() { return fuentes.size && cad?.ctx === ctx ? cad.medidor : null; },
+    cuando: ms => lista() || estado === 'rota' ? Promise.resolve() : new Promise(r => { avisa.push(r); setTimeout(r, ms); }),
+    di(texto, acaba, falla) { const id = ++num; espera.set(id, { acaba, falla }); w.postMessage({ id, texto }); },
+    calla() { espera.clear(); w?.postMessage({ tipo: 'calla', id: num }); for (const s of [...fuentes]) { fuentes.delete(s); try { s.stop(); } catch {} } sig = 0; }
+  };
+})();
 const Voz = (() => {
-  const S = window.speechSynthesis; let pend = new Set(), resto = '', alFin = null, vigia, avisado = false;
+  const S = window.speechSynthesis; let pend = new Set(), resto = '', alFin = null, vigia, avisado = false, propia = null, primera = true;
   const acaba = () => { clearTimeout(vigia); const f = alFin; alFin = null; f?.(); };
   const mira = () => { // algunos móviles se callan sin avisar
     clearTimeout(vigia);
@@ -58,8 +108,15 @@ const Voz = (() => {
   };
   function frase(t) {
     t = t.replace(/[*_#`]/g, '').trim();
-    if (!/[\p{L}\p{N}]/u.test(t) || !S) return;
-    const u = new SpeechSynthesisUtterance(t), v = voces().find(x => x.voiceURI === cfg.voz) || voces()[0];
+    if (!/[\p{L}\p{N}]/u.test(t)) return;
+    if (propia === null) propia = !cfg.habla && Propia.lista && !!ctx && !Habla.ajeno(t); // una sola voz por respuesta
+    if (!propia) return telefono(t);
+    const u = {}; pend.add(u);
+    Propia.di(t, () => { if (pend.delete(u) && !pend.size && alFin) acaba(); }, () => { if (pend.delete(u)) { propia = false; telefono(t); if (!pend.size && alFin) acaba(); } });
+  }
+  function telefono(t) {
+    if (!S) return;
+    const u = new SpeechSynthesisUtterance(t), v = voces().find(x => x.voiceURI === cfg.habla) || voces()[0];
     u.lang = v?.lang || 'es-ES'; if (v) u.voice = v;
     u.rate = 1.08; u.pitch = .9;
     pend.add(u); // guardarla evita que el navegador la tire a medias
@@ -69,10 +126,14 @@ const Voz = (() => {
   const voces = () => (S?.getVoices() || []).filter(v => /^es/i.test(v.lang)).sort((a, b) => /es.ES/i.test(b.lang) - /es.ES/i.test(a.lang));
   return {
     voces,
-    anade(t) { resto += t; let m; while ((m = resto.match(/^[\s\S]*?[.!?…:\n]+(?=\s)/))) { resto = resto.slice(m[0].length); frase(m[0]); } },
-    fin(f) { frase(resto); resto = ''; if (pend.size) alFin = f; else f?.(); },
-    calla() { alFin = null; resto = ''; pend.clear(); clearTimeout(vigia); S?.cancel(); },
-    // en iPhone la primera frase tiene que salir de un toque
+    anade(t) {
+      resto += t; let m;
+      // la primera frase, si es larga, se corta en una coma para empezar a hablar antes
+      while ((m = resto.match(/^[\s\S]*?[.!?…:\n]+(?=\s)/) || primera && resto.length > 60 && resto.match(/^[^,;]{14,}?[,;](?=\s)/))) { resto = resto.slice(m[0].length); primera = false; frase(m[0]); }
+    },
+    fin(f) { frase(resto); resto = ''; primera = true; if (pend.size) alFin = () => { propia = null; f?.(); }; else { propia = null; f?.(); } },
+    calla() { alFin = null; resto = ''; primera = true; propia = null; pend.clear(); clearTimeout(vigia); S?.cancel(); Propia.calla(); },
+    // en iPhone la primera frase del teléfono tiene que salir de un toque
     desbloquea() { if (S && !S.speaking && !pend.size) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; S.speak(u); } }
   };
 })();
@@ -359,7 +420,12 @@ function abreOido() {
   };
   oido.postMessage({ tipo: 'carga' });
 }
-function saluda() {
+async function saluda() {
+  if (!cfg.habla) { // la primera vez hay que bajar la voz; después se abre desde el móvil
+    const id = run, lento = setTimeout(() => { if (on && fase === 'cargando') $('status').textContent = 'Preparando mi voz…'; }, 1500);
+    Propia.carga(); await Propia.cuando(25000); clearTimeout(lento);
+    if (!on || id !== run || fase !== 'cargando') return;
+  }
   if (pending.length) return avisa();
   const h = new Date().getHours();
   decir((h < 6 || h > 20 ? 'Buenas noches' : h < 14 ? 'Buenos días' : 'Buenas tardes') + (cfg.name ? ', ' + cfg.name : '') + '. A su servicio.');
@@ -409,6 +475,7 @@ async function start(auto) {
     if (id !== run) return;
     stop(); return auto === true && e.name === 'NotAllowedError' ? undefined : fail(denied(e, 'el micrófono'));
   }
+  if (!cfg.habla) Propia.carga();
   keepAwake(); abreOido();
   if (oidoListo) { oido.postMessage({ tipo: 'duerme' }); saluda(); }
 }
@@ -516,17 +583,19 @@ function recStop() {
 const wave = new Uint8Array(256);
 Hud.level = () => {
   if (!on) return 0;
-  if (fase === 'hablando') { const t = performance.now() / 1000; return .07 + .06 * Math.sin(t * 11) * Math.sin(t * 4.3); } // la voz del móvil no se puede medir
-  if (muted || !inMeter) return 0;
-  inMeter.getByteTimeDomainData(wave);
+  const suyo = fase === 'hablando' && Propia.medidor;
+  if (fase === 'hablando' && !suyo) { const t = performance.now() / 1000; return .07 + .06 * Math.sin(t * 11) * Math.sin(t * 4.3); } // la voz del móvil no se puede medir
+  if (!suyo && (muted || !inMeter)) return 0;
+  (suyo || inMeter).getByteTimeDomainData(wave);
   let t = 0; for (const x of wave) t += (x - 128) ** 2;
   return Math.sqrt(t / wave.length) / 128;
 };
 
 const bandas = new Uint8Array(128);
 Hud.espectro = () => {
-  if (!on || muted || !inMeter || fase === 'hablando') return null;
-  inMeter.getByteFrequencyData(bandas); return bandas;
+  const m = fase === 'hablando' ? Propia.medidor : muted ? null : inMeter;
+  if (!on || !m) return null;
+  m.getByteFrequencyData(bandas); return bandas;
 };
 
 /* ---------- botones ---------- */
@@ -560,9 +629,9 @@ $('textForm').onsubmit = e => {
   say('me', t, true); pensar([{ text: t }]);
 };
 function openSettings() {
-  $('voz').replaceChildren(...[{ voiceURI: '', name: 'Automática' }, ...Voz.voces()].map(v => new Option(v.name + (v.lang ? ` (${v.lang})` : ''), v.voiceURI)));
+  $('habla').replaceChildren(...[{ voiceURI: '', name: 'Jarvis' }, ...Voz.voces()].map(v => new Option(v.name + (v.lang ? ` (${v.lang})` : ''), v.voiceURI)));
   for (const k of TEXTS) $(k).value = cfg[k];
-  if (!$('voz').value) $('voz').value = '';
+  if (!$('habla').value) $('habla').value = '';
   for (const k of CHECKS) $(k).checked = cfg[k];
   $('copyKey').textContent = 'Copiar mi clave';
   pintaEstado();
