@@ -535,9 +535,15 @@ function openSettings() {
   for (const k of TEXTS) $(k).value = cfg[k];
   if (!$('voz').value) $('voz').value = '';
   for (const k of CHECKS) $(k).checked = cfg[k];
+  $('copyKey').textContent = 'Copiar mi clave';
   $('uso').textContent = `Consultas de hoy: ${Cerebro.uso}.`;
   if (!$('settings').open) $('settings').showModal();
 }
+$('copyKey').onclick = async () => { // para llevarla de Safari a la app del icono
+  const b = $('copyKey');
+  if (!cfg.key) { b.textContent = 'Aquí no hay ninguna clave'; return; }
+  try { await navigator.clipboard.writeText(cfg.key); b.textContent = 'Copiada'; } catch { b.textContent = 'No se ha podido copiar'; }
+};
 function welcome() { if (!$('welcome').open) { $('welcomeMsg').textContent = ''; $('welcome').showModal(); } }
 $('manualKey').onclick = () => { $('welcome').close(); openSettings(); };
 $('pasteKey').onclick = async () => {
