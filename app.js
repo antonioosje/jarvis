@@ -151,6 +151,24 @@ async function pensar(partes) {
     decir(e.tipo ? e.message : 'Algo ha fallado: ' + e.message);
   }
 }
+function confirma(calls, R) { // respuestas hechas para las funciones sencillas
+  const f = calls.map(({ name, args = {} }, i) => {
+    const r = R[i];
+    if (!r.ok) return null;
+    switch (name) {
+      case 'apuntar': return 'Apuntado.';
+      case 'recordar': return `Hecho, se lo recuerdo el ${r.cuando}.`;
+      case 'borrar': return 'Borrado.';
+      case 'abrir': return /toque|botón/.test(r.nota) ? 'Preparado. Toque el botón Abrir.' : 'Abierto.';
+      case 'cerrar_panel': return 'Cerrado.';
+      case 'camara': return args.encender ? null : 'Cámara apagada.';
+      case 'grabar': return args.accion === 'parar' ? 'Grabación guardada en la agenda.' : null;
+      case 'dormir': return 'A descansar.';
+    }
+    return null;
+  });
+  return f.includes(null) ? '' : [...new Set(f)].join(' ');
+}
 async function usar(calls) {
   const respuestas = await Promise.all(calls.map(async ({ name, args }) => {
     try { return await runTool(name, args || {}); } catch (e) { return { error: e.message }; }
@@ -162,7 +180,7 @@ async function usar(calls) {
     await new Promise(r => setTimeout(r, 400)); // deja que la cámara ajuste la luz
     const f = foto(); if (f) partes.push(f);
   }
-  return { respuestas, partes };
+  return { respuestas, partes, local: partes.length ? '' : confirma(calls, respuestas) };
 }
 
 /* ---------- lo que Jarvis sabe hacer ---------- */
@@ -269,6 +287,7 @@ function avisa() {
 }
 function tick() {
   const n = new Date();
+  revive();
   $('clock').textContent = n.toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' });
   $('date').textContent = n.toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long' });
   const due = Datos.vencidos();
@@ -372,7 +391,7 @@ async function start(auto) {
   if (auto !== true) Voz.desbloquea();
   // el contexto de audio debe crearse dentro del toque
   ctx = new (window.AudioContext || window.webkitAudioContext)();
-  ctx.onstatechange = () => { if (on) refresh(); };
+  ctx.onstatechange = () => { if (!on) return; refresh(); revive(); };
   ctx.resume();
   inMeter = ctx.createAnalyser(); inMeter.fftSize = 256;
   let stream;
@@ -391,6 +410,9 @@ async function start(auto) {
   }
   keepAwake(); abreOido();
   if (oidoListo) { oido.postMessage({ tipo: 'duerme' }); saluda(); }
+}
+function revive() { // el iPhone pausa el audio tras hablar o al cambiar de app: sin esto se queda sordo
+  if (on && ctx && ctx.state !== 'running' && ctx.state !== 'closed' && !document.hidden) ctx.resume().catch(() => {});
 }
 function stop() {
   if (rec) recStop();
@@ -536,13 +558,28 @@ function openSettings() {
   if (!$('voz').value) $('voz').value = '';
   for (const k of CHECKS) $(k).checked = cfg[k];
   $('copyKey').textContent = 'Copiar mi clave';
-  $('uso').textContent = `Consultas de hoy: ${Cerebro.uso}.`;
+  pintaEstado();
   if (!$('settings').open) $('settings').showModal();
 }
 $('copyKey').onclick = async () => { // para llevarla de Safari a la app del icono
   const b = $('copyKey');
   if (!cfg.key) { b.textContent = 'Aquí no hay ninguna clave'; return; }
   try { await navigator.clipboard.writeText(cfg.key); b.textContent = 'Copiada'; } catch { b.textContent = 'No se ha podido copiar'; }
+};
+function pintaEstado() {
+  $('uso').textContent = `Consultas contestadas hoy: ${Cerebro.uso}.`;
+  $('estado').replaceChildren(...Cerebro.estado().map(e => {
+    const li = document.createElement('li'), t = document.createElement('span'), s = document.createElement('small');
+    t.textContent = e.m; s.textContent = e.que + (e.seg ? `, reintento en ${e.seg > 90 ? Math.ceil(e.seg / 60) + ' min' : e.seg + ' s'}` : '') + (e.msg ? '. ' + e.msg : '');
+    t.append(s); li.append(t); return li;
+  }));
+}
+$('diag').onclick = async () => {
+  const b = $('diag'), k = $('key').value.trim();
+  if (!k) return;
+  b.disabled = true; b.textContent = 'Comprobando…';
+  await Cerebro.diagnostico(k);
+  b.disabled = false; b.textContent = 'Comprobar el cerebro'; pintaEstado();
 };
 function welcome() { if (!$('welcome').open) { $('welcomeMsg').textContent = ''; $('welcome').showModal(); } }
 $('manualKey').onclick = () => { $('welcome').close(); openSettings(); };
@@ -565,7 +602,7 @@ $('settingsForm').onsubmit = () => {
   for (const k of TEXTS) cfg[k] = $(k).value.trim();
   for (const k of CHECKS) cfg[k] = $(k).checked;
   try { localStorage.setItem('jarvis', JSON.stringify(cfg)); } catch { fail('El navegador no deja guardar los ajustes; valdrán solo hasta que cierres.'); }
-  stop(); if (cfg.key) start();
+  Cerebro.olvida(); stop(); if (cfg.key) start();
 };
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 refresh();

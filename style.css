@@ -4,7 +4,7 @@
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html,body{height:100%}
-body{margin:0;height:100dvh;display:flex;flex-direction:column;overflow:hidden;background:var(--bg);color:var(--ink);font:500 18px/1.35 Rajdhani,"Avenir Next Condensed",Roboto,system-ui,sans-serif;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);-webkit-tap-highlight-color:transparent}
+body{margin:0;height:100dvh;display:flex;flex-direction:column;overflow:hidden;background:var(--bg);color:var(--ink);font:500 18px/1.35 Rajdhani,"Avenir Next Condensed",Roboto,system-ui,sans-serif;padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);-webkit-tap-highlight-color:transparent}
 video,#hud{position:fixed;inset:0;width:100%;height:100%}
 video{object-fit:cover;z-index:-2}
 video.front{transform:scaleX(-1)}
@@ -35,7 +35,7 @@ header{display:flex;justify-content:space-between;align-items:flex-start;padding
 .live #log:empty{display:none}
 #textForm{display:flex;gap:8px;padding:8px 16px}
 #textForm button{width:48px;flex:none;border:1px solid var(--cy);color:var(--cy);background:var(--glass);display:grid;place-items:center;padding:0}
-nav{display:flex;border-top:1px solid var(--line);background:var(--glass)}
+nav{padding-bottom:env(safe-area-inset-bottom);display:flex;border-top:1px solid var(--line);background:var(--glass)}
 nav button{flex:1;min-height:66px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:15px;padding:0;color:var(--cy)}
 nav button:disabled{opacity:.4;cursor:default}
 nav button[aria-pressed=true]{background:var(--cy);color:var(--bg)}
@@ -66,3 +66,5 @@ nav #rec[aria-pressed=true]{background:#c81e2b;color:#fff}
 #panel a,#panel button{min-height:46px;min-width:46px;display:grid;place-items:center;padding:0 10px;color:var(--cy);text-decoration:none;font-weight:600}
 #frame{flex:1;width:100%;border:0;background:#fff}
 #welcomeMsg{color:var(--hot)}
+/* en la app instalada del iPhone, dvh se queda corto y deja una franja negra */
+@media(display-mode:standalone){body{height:100vh}}
