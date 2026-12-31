@@ -55,6 +55,21 @@
   </div>
 </dialog>
 
+<dialog id="welcome" aria-labelledby="welcomeTitle">
+  <div class="sheet">
+    <h1 id="welcomeTitle">Activa a Jarvis</h1>
+    <p>Necesita una clave gratuita de tu cuenta de Google. Solo se hace una vez.</p>
+    <h2>1. Consigue la clave</h2>
+    <p>Entra con tu cuenta de Google, acepta las condiciones, toca «Create API key» (Crear clave de API) y cópiala. Luego vuelve aquí.</p>
+    <div class="row"><a class="main" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Conseguir mi clave</a></div>
+    <h2>2. Pégala</h2>
+    <div class="row"><button type="button" id="pasteKey" class="main">Pegar y activar</button></div>
+    <p id="welcomeMsg" role="alert"></p>
+    <div class="row"><button type="button" id="manualKey">Escribirla a mano</button></div>
+    <p>Se guarda solo en este móvil y solo se envía a Google. No se la pases a nadie.</p>
+  </div>
+</dialog>
+
 <dialog id="settings">
   <form id="settingsForm" class="sheet" method="dialog">
     <h1>Ajustes</h1>

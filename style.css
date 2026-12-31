@@ -52,7 +52,7 @@ a{color:var(--cy)}
 .check{display:flex;gap:12px;align-items:center;min-height:44px;margin:4px 0}
 .check input{width:24px;min-height:24px;flex:none;accent-color:var(--cy)}
 .row{display:flex;gap:10px;margin-top:20px}
-.row button{flex:1;min-height:52px;font-weight:600;border:1px solid var(--cy);color:var(--cy)}
+.row button,.row a{display:grid;place-items:center;text-decoration:none;flex:1;min-height:52px;font-weight:600;border:1px solid var(--cy);color:var(--cy)}
 .row .main{background:var(--cy);color:var(--bg)}
 ul{list-style:none;margin:0;padding:0}
 li{display:flex;align-items:center;gap:4px;border-bottom:1px solid var(--line);padding:6px 0}
@@ -65,3 +65,4 @@ nav #rec[aria-pressed=true]{background:#c81e2b;color:#fff}
 #panel div p{flex:1;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #panel a,#panel button{min-height:46px;min-width:46px;display:grid;place-items:center;padding:0 10px;color:var(--cy);text-decoration:none;font-weight:600}
 #frame{flex:1;width:100%;border:0;background:#fff}
+#welcomeMsg{color:var(--hot)}

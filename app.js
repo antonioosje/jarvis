@@ -365,7 +365,7 @@ const denied = (e, what) => e.name === 'NotAllowedError' ? `No tengo permiso par
   : e.name === 'NotFoundError' ? `No encuentro ${what} en este dispositivo.` : `No puedo abrir ${what}: ${e.message}`;
 async function start(auto) {
   if (on) return;
-  if (!cfg.key) return auto ? undefined : openSettings();
+  if (!cfg.key) return welcome();
   if (!navigator.mediaDevices || !window.AudioWorkletNode) return fail('Abre esta página con https en Safari o Chrome actualizado.');
   const id = ++run;
   on = true; muted = asleep = bye = false; pon('cargando');
@@ -408,7 +408,7 @@ async function keepAwake() {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;
   tick();
-  if (!on) { if (cfg.auto && !asleep && !$('settings').open) start(true); return; }
+  if (!on) { if (cfg.auto && !asleep && cfg.key && !$('settings').open) start(true); return; }
   ctx.resume(); keepAwake();
   if (camStream) $('video').play().catch(() => {});
 });
@@ -538,6 +538,21 @@ function openSettings() {
   $('uso').textContent = `Consultas de hoy: ${Cerebro.uso}.`;
   if (!$('settings').open) $('settings').showModal();
 }
+function welcome() { if (!$('welcome').open) { $('welcomeMsg').textContent = ''; $('welcome').showModal(); } }
+$('manualKey').onclick = () => { $('welcome').close(); openSettings(); };
+$('pasteKey').onclick = async () => {
+  const msg = t => { $('welcomeMsg').textContent = t; };
+  Voz.desbloquea();
+  let k = '';
+  try { k = (await navigator.clipboard.readText()).trim(); } catch { return msg('No he podido leer lo copiado. Toca «Pegar» cuando el móvil lo pregunte, o escríbela a mano.'); }
+  if (!/^[\w.-]{20,200}$/.test(k)) return msg('Lo que has copiado no parece una clave. Cópiala otra vez y vuelve a tocar aquí.');
+  msg('Comprobando…');
+  const r = await Cerebro.prueba(k);
+  if (r !== 'ok') return msg(r === 'red' ? 'No hay conexión con Google. Inténtalo de nuevo.' : 'Google no acepta esa clave. Cópiala entera y vuelve a probar.');
+  cfg.key = k;
+  try { localStorage.setItem('jarvis', JSON.stringify(cfg)); } catch {}
+  $('welcome').close(); start();
+};
 $('openSettings').onclick = openSettings;
 $('closeSettings').onclick = () => $('settings').close();
 $('settingsForm').onsubmit = () => {
@@ -550,4 +565,4 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 refresh();
 navigator.storage?.persist?.().catch(() => {});
 tick(); setInterval(tick, 1000);
-if (cfg.auto) start(true);
+if (!cfg.key) welcome(); else if (cfg.auto) start(true);

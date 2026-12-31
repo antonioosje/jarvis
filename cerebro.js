@@ -98,6 +98,12 @@ const Cerebro = (() => {
         throw e;
       } finally { if (abort === yo) abort = null; }
     },
+    async prueba(clave) { // consulta la ficha del modelo: no gasta cupo
+      try {
+        const r = await fetch(API + MODELOS[0][0], { headers: { 'x-goog-api-key': clave } });
+        return [400, 401, 403].includes(r.status) ? 'mala' : 'ok';
+      } catch { return 'red'; }
+    },
     async busca(clave, q) {
       const r = await pide(clave, { contents: [{ role: 'user', parts: [{ text: 'Busca en internet y responde en español, breve y con datos concretos: ' + q }] }], tools: [{ googleSearch: {} }] }, 'generateContent');
       const d = await r.json();
