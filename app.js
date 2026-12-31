@@ -1,7 +1,7 @@
 'use strict';
 const $ = id => document.getElementById(id);
-const DEFAULTS = { key: '', voz: '', name: '', about: '', search: true, auto: true, follow: true };
-const CHECKS = ['search', 'auto', 'follow'], TEXTS = ['key', 'voz', 'name', 'about'];
+const DEFAULTS = { key: '', voz: '', name: '', about: '', modo: 'potente', search: true, auto: true, follow: true };
+const CHECKS = ['search', 'auto', 'follow'], TEXTS = ['key', 'modo', 'voz', 'name', 'about'];
 let cfg = { ...DEFAULTS };
 try { cfg = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('jarvis') || '{}') }; } catch {}
 
@@ -37,7 +37,8 @@ function refresh() {
   $('recTime').hidden = !rec;
   document.body.classList.toggle('live', !!camStream);
   $('orb').setAttribute('aria-label', !on ? 'Despertar a Jarvis' : fase === 'hablando' || fase === 'pensando' ? 'Interrumpir a Jarvis' : 'Hablar sin decir Jarvis');
-  Object.assign(Hud, { on: on && fase !== 'cargando', talk: fase === 'hablando', cam: !!camStream });
+  Object.assign(Hud, { fase: on ? fase : 'off', cam: !!camStream });
+  document.body.dataset.fase = fase;
   $('status').textContent = !on ? 'Toca para despertar a Jarvis' : fase === 'dormido' && muted ? 'Micro silenciado'
     : fase !== 'cargando' && ctx?.state !== 'running' ? 'Toca una vez para activarme' : FASES[fase];
 }
@@ -128,7 +129,7 @@ async function pensar(partes) {
   let dicho = '', mudo = true, silencio = false;
   try {
     await Cerebro.responde({
-      clave: cfg.key, sistema: prompt(), partes, usar,
+      clave: cfg.key, potente: cfg.modo !== 'rapido', sistema: prompt(), partes, usar,
       herramientas: cfg.search ? TOOLS : TOOLS.filter(t => t.name !== 'buscar_internet'),
       alHablar(t) {
         if (id !== turno) return;
@@ -520,6 +521,12 @@ Hud.level = () => {
   inMeter.getByteTimeDomainData(wave);
   let t = 0; for (const x of wave) t += (x - 128) ** 2;
   return Math.sqrt(t / wave.length) / 128;
+};
+
+const bandas = new Uint8Array(128);
+Hud.espectro = () => {
+  if (!on || muted || !inMeter || fase === 'hablando') return null;
+  inMeter.getByteFrequencyData(bandas); return bandas;
 };
 
 /* ---------- botones ---------- */

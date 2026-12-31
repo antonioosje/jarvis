@@ -42,8 +42,9 @@ const Cerebro = (() => {
     if (estado >= 500) return { que: 'Google saturado', ms: 10000, msg };
     return { que: 'petición rechazada', ms: 0, msg };
   }
-  async function pide(clave, cuerpo, metodo, signal) {
-    const M = await modelos(clave); let ultimo = null;
+  async function pide(clave, cuerpo, metodo, signal, potente) {
+    let M = await modelos(clave), ultimo = null;
+    if (potente) M = [...M.filter(m => !/lite/.test(m)), ...M.filter(m => /lite/.test(m))];
     for (const m of M) {
       if (pausa[m]?.hasta > Date.now()) continue;
       const c = { ...cuerpo, generationConfig: { thinkingConfig: { thinkingLevel: nivel(m) } } };
@@ -104,7 +105,7 @@ const Cerebro = (() => {
     },
     calla() { abort?.abort(); abort = null; },
     // partes: lo que dice el usuario. alHablar recibe el texto según llega. usar ejecuta funciones y devuelve {respuesta, partes}
-    async responde({ clave, sistema, partes, herramientas, usar, alHablar }) {
+    async responde({ clave, potente, sistema, partes, herramientas, usar, alHablar }) {
       this.calla();
       const yo = abort = new AbortController(), turno = { role: 'user', parts: partes };
       hist.push(turno);
@@ -113,10 +114,10 @@ const Cerebro = (() => {
         for (let vuelta = 0; vuelta < 6; vuelta++) {
           recorta();
           let r;
-          try { r = await pide(clave, cuerpo(), 'streamGenerateContent?alt=sse', yo.signal); }
+          try { r = await pide(clave, cuerpo(), 'streamGenerateContent?alt=sse', yo.signal, potente); }
           catch (e) {
             if (e.tipo !== 'otro' || vuelta || hist.length < 2) throw e;
-            hist = [turno]; r = await pide(clave, cuerpo(), 'streamGenerateContent?alt=sse', yo.signal);
+            hist = [turno]; r = await pide(clave, cuerpo(), 'streamGenerateContent?alt=sse', yo.signal, potente);
           }
           const dicho = [];
           for await (const t of trozos(r)) for (const p of t.candidates?.[0]?.content?.parts || []) {

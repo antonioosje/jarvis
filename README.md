@@ -17,4 +17,4 @@ Necesita HTTPS (o `localhost`). Para probarla: `python3 -m http.server 8000`.
 - [openWakeWord](https://github.com/dscripka/openWakeWord) v0.5.1: `melspectrogram.onnx` y `embedding_model.onnx`. El autor publica sus modelos con licencia CC BY-NC-SA 4.0 (sin uso comercial); el de embeddings deriva de speech_embedding de Google, Apache 2.0
 - [Silero VAD](https://github.com/snakers4/silero-vad), MIT (`silero_vad.onnx`)
 - `oido/jarvis.json`: detector propio, entrenado con voces sintéticas de Kokoro y habla real de FLEURS (Google, CC BY 4.0)
-- Tipografía Rajdhani, OFL (`fonts/LICENSE`)
+- Tipografías Rajdhani (`fonts/LICENSE`) y Orbitron (`fonts/LICENSE-orbitron`), OFL
